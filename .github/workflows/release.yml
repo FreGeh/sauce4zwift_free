@@ -1,0 +1,108 @@
+name: Build installers
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            package: exe
+          - runner: macos-15
+            package: dmg
+          - runner: ubuntu-22.04
+            package: AppImage
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Preserve shell script line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Check release version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - name: Install GNU Make
+        if: runner.os == 'Windows'
+        run: choco install make --yes --no-progress
+      - name: Install native build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsecret-1-dev
+      - name: Build assets and run tests
+        run: make SHELL=bash build
+      - name: Package for this repository
+        env:
+          SKIP_NOTARIZE: '1'
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const config = require('./package.json').build;
+          const [owner, repo] = process.env.GITHUB_REPOSITORY.split('/');
+          config.publish = [{provider: 'github', owner, repo}];
+          config.win = {signExecutable: false};
+          config.mac.identity = '-';
+          config.mac.hardenedRuntime = false;
+          config.mac.target = ['dmg', 'zip'].map(target => ({target, arch: ['universal']}));
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'packaging.json'), JSON.stringify(config));
+          NODE
+          npm run build -- --config "$RUNNER_TEMP/packaging.json"
+      - name: Check installer exists
+        run: ls dist/sauce4zwift-*.${{ matrix.package }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
+            dist/*.AppImage
+            dist/*.blockmap
+            dist/*.yml
+            !dist/builder-*.yml
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - name: Publish installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ ${GITHUB_REF_NAME%%+*} == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "${flags[@]}"
