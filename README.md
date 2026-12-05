@@ -1,5 +1,7 @@
 Sauce for Zwift™ (+ minimal edit to make it free to use)
 ===========
+[Download latest release](https://github.com/FreGeh/sauce4zwift_free/releases/latest)
+
 ![Sauce](pages/images/logo_horiz_320x120.png)
 #### A collection of add-ons and replacement widgets for Zwift
 Sauce for Zwift™ extends the Zwift cycling and running simulator with more stats and
