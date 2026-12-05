@@ -713,8 +713,7 @@ export async function main({logEmitter, logFile, logQueue, loaderSettings, saveL
         });
     }
     try {
-        if (!await Windows.eulaConsent() ||
-            !await Windows.patronLink({sauceApp, requireLegacy: !isSauceProtoHandler})) {
+        if (!await Windows.eulaConsent()) {
             console.error('Activation failed or aborted by user.');
             await maybeUpdateAndRestart();
             return quit();
