@@ -1,4 +1,4 @@
-Sauce for Zwift™
+Sauce for Zwift™ (+ minimal edit to make it free to use)
 ===========
 ![Sauce](pages/images/logo_horiz_320x120.png)
 #### A collection of add-ons and replacement widgets for Zwift
